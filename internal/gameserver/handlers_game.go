@@ -1068,10 +1068,26 @@ func hCast(ctx *Ctx) ([]byte, bool) {
 	// 实测 51m / 上限 40.85m），官服拉满就是上限本身；带轮装配按满竿
 	// 收口，红区白赚距离消失。无轮手竿走旧协议基线（不是真实上限），
 	// 继续采信 requested（手竿距离对齐见 PR #457）。
+	// 实际落点。客户端 14/2 的 requested 是它按自身物理算出的真实落点，
+	// 不是「作弊值」；服务端模型（158.f1）只是同一个物理量的估计。
+	//
+	// 旧实现把任何 requested > actionMaxM 都当成「功率条红区白赚距离」截到上限，
+	// 只要服务端模型低估，玩家真实的远投就会被系统性砍掉。实机反例（2026-12-05）：
+	// Monster Match 440 + 30000 型杯在岸边稳定抛出 30.3~31.4m，而模型上限只有
+	// 22.5m，七次全部被截成 22.5m，导致「30m 距离」类任务（资格 5402、成就阶梯）
+	// 在物理上不可达。
+	//
+	// 改为只截「明显超出模型可信范围」的请求：
+	//   - 客户端功率条红区实际可把 requested 推到上限的 ~1.25 倍（2026-11-13 实测
+	//     51m / 上限 40.85m），这是正常玩法，不该截；
+	//   - 超过 castOverMaxTolerance 倍才视为异常输入，压回上限。
+	// 保留该兜底是为了不把「客户端被改」变成无上限的远投。
 	castM := requestedM
-	if profile.ReelGUID != "" && actionMaxM > 0 && requestedM > actionMaxM {
-		ctx.Log.Info("抛投请求超满竿上限，按上限收口",
-			"requested_m", math.Round(requestedM*100)/100, "capped_m", math.Round(actionMaxM*100)/100)
+	if profile.ReelGUID != "" && actionMaxM > 0 && requestedM > actionMaxM*castOverMaxTolerance {
+		ctx.Log.Info("抛投请求远超模型上限，按上限收口",
+			"requested_m", math.Round(requestedM*100)/100,
+			"capped_m", math.Round(actionMaxM*100)/100,
+			"tolerance", castOverMaxTolerance)
 		castM = actionMaxM
 	}
 	if profile.ClipLimitM > 0 && castM > profile.ClipLimitM {
