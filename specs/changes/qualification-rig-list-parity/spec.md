@@ -13,13 +13,15 @@ Status: done
 两边一旦漂移就会出现两种故障：面板列了、判定不认（任务卡死）；面板没列、判定却认
 （可不按面板过关）。上一个变更修的是「鱼种」维度，本次处理其余维度。
 
-### 1. 钓组（14 条）
+### 1. 钓组（22 条）
 
 | 影响 | 规则 | 5007.Idx9 | 修改前 |
 |---|---|---|---|
 | 用 BottomMethod(16) 钓的鱼不计数 | 7001/7003/7101/7103/7203/7302/7303/7402/7403/7503/7601/7602 | 含 `16`、不含 `31` | 缺 `16`、多 `31` |
 | 面板只写 Hair Rig，PopUp 也计进度 | 5501 | `30` | `30,31` |
 | Sbirolino 软饵(20) 钓的鱼不计数 | 2601 | 含 `20` | 缺 `20` |
+| 面板只写 Lure Rig，汲钩/抽停等钓组也计进度 | 1201/1202/1203/1401/1503/1601/1602/1603 | `5` | 整族 15 种（`rigTypeLureFamily`） |
+| 面板只写 Jig Rig，Texas/维基等钓组也计进度 | 2001/2002/2003/2101/2102/2201/2401/2503 | `6` | 汲钩族 7 种（`jigRigTypes`） |
 
 ### 2. 竿型（10 条）
 
@@ -54,6 +56,9 @@ F12=`[3,4]`，而判定侧既无档位也无钓组过滤：实测 `rig=0`（未�
 
 - 新增 `hairRigTypes`（`{16,24,25,26,27,28,29,30,32,34}`），12 条发丝钓组规则统一展开；
   5501 收窄为 `qRigIn(30)`；2601 补 `20`；7603 补钓组 + 档位。
+- 分支 1 的「Lure Rig」任务改用 `qRigIn(rigTypeLure)`、分支 2 的「Jig Rig」任务改用
+  `qRigIn(rigTypeSimpleJig)`：文案里的 Lure / Jig 是具体钓组名，与 5007.Idx9 的
+  单元素集合一致，不能按整个收索／汲钩族放宽。
 - `qualificationRodTypesFor` 补齐 5001/5002/5003/5102→`[4]`、5502/5603→`[5]`、
   3103→`[1,2]`，3302/3501/3601 由 `[1]` 改为 `[1,2]`。
 - `qLightSpinning`/`qULSpinning` 去掉硬编码 `RodType == 1`，竿型统一由
@@ -68,11 +73,16 @@ F12=`[3,4]`，而判定侧既无档位也无钓组过滤：实测 `rig=0`（未�
 4. 作为玩家，7603 只认「发丝钓组 + 奖杯鲤」；不带钓组或非发丝钓组不再推进。
 5. 作为玩家，我用 Sbirolino 软饵(20) 做 3103 等 7 条汲钩钓任务，进度正常增加。
 6. 作为玩家，1301 需要真正抛到 4 米深。
+7. 作为玩家，分支 1/2 的「Lure Rig」「Jig Rig」任务只有面板列出的那一种钓组计数，
+   换个面板没写的钓组不再虚增进度。
 
 ## Implementation Decisions
 
-- `internal/gameserver/qualification_rules.go`：新增 `hairRigTypes`；改 14 条钓组规则、
-  10 条竿型限制、7603 档位与钓组、1301 深度。
+- `internal/gameserver/qualification_rules.go`：新增 `hairRigTypes`；改 22 条钓组规则
+  （14 条发丝/竞赛/Sbirolino + 8 条 Lure Rig + 8 条 Jig Rig）、10 条竿型限制、
+  7603 档位与钓组、1301 深度。
+- `internal/gameserver/rigops.go`：新增 `rigTypeSimpleJig = 6`，与既有 `rigTypeLure = 5`
+  一样用具名常量，避免规则行里出现裸数字导致「同一个 6 在两处含义不同」。
 - `internal/gameserver/qualification_classify.go`：`qLightSpinning`/`qULSpinning` 去硬编码；
   新增 `qJigOrSbirolino()`（**不**把 20 并进 `jigRigTypes`，因为 2001/2101/2503 等
   规则的 5007 F9 只给 `{6}`，并进去会误放宽）。
@@ -89,21 +99,31 @@ F12=`[3,4]`，而判定侧既无档位也无钓组过滤：实测 `rig=0`（未�
     测不出「闸门放行、过滤拒绝」。
   - `TestQualification7603RequiresHairRig`：rig 0/5/21 拒绝、rig 24 放行。
   - `TestQualificationJigRulesAcceptSbirolino`：3103/2202/2602 接受 rig 20；
-    反向断言 2001（F9 只有 `{6}`）仍拒绝 20。
+    反向断言 2001/2002/1201 不被顺带放宽。
   - `TestQualificationHairRigTypesFollowWire`：直接读 `qualificationRuleWireByID[7001].F9`
     比对 `hairRigTypes`，不再手写字面量。
+  - `TestQualificationBranch12RigListsFollowWire`：对分支 1/2 的 16 条单钓组规则，
+    逐条遍历 rig 0..60，计数结果必须与 `qualificationRuleWireByID[id].F9` 完全一致。
   - `TestQualification1301DepthIsFourMeters`：300cm 不计、400cm 计数。
+- 反向断言必须先于正向断言：这些规则 F3=1，`evaluateQualificationsTx` 对
+  `CompletedTS > 0` 直接 `continue`，先 land 达标鱼会让后续反向用例拿不到 RuleID、
+  断言恒真。5501/3302 两条已改为「先验拒绝、再验达标」。
 - 期望值来源：5007 静态表对应字段，不是从服务端代码反推。
-- 回滚后变红：只回退业务代码（保留新测试），三条 P1/P2 用例分别报
-  「3302 应接受枪柄竿(竿型 2)」「7603 不应接受非发丝钓组 rig=0」
-  「3103 应接受 Sbirolino 软饵(20)」，已实测确认。
+- 回滚后变红：只回退业务代码（保留新测试），逐条实测确认：
+  - 3302 竿型白名单加回 `rodTypeTelescope` → `3302 不应接受手竿(竿型 3)`
+  - 5501 改回 `qRigIn(30, 31)` → `5501 不应接受 31 号浮钓 PopUp（5007 只列 30）`
+  - 2001 改回 `qJigRig()` → `规则 2001 钓组 7：计数=true，5007.Idx9=[6] 要求=false`
+  - 7603 去掉 `qRigIn(hairRigTypes...)` → `7603 不应接受非发丝钓组 rig=0`
+  - 3103 改回 `qJigRig()` → `3103 应接受 Sbirolino 软饵(20)`
 
 ## Out of Scope
 
 - 2603 的鲟鱼名单（文案写 any kind，服务端有意放宽，保持现状）。
 - 14 条海洋任务（8001 等）的钓组字段：下发时被 `timeline.go` 主动清空，
   面板本就不显示钓组，判定侧不判是正确的，非缺陷。
-- 活动分支 9..20 的竿型表（逐任务按文案维护，另有一套 `eventRodTypes`）。
+- 活动分支 9..20 的竿型表（逐任务按文案维护，另有一套 `eventRodTypes`）；
+  其中的 `qJigRig()`/`qArtificialLure()` 调用（11202/14701/19303 等）同样宽于文案，
+  但活动规则没有 5007 静态表可对照，不属本次「对齐 5007」的范围。
 - 竿型未知（`rodType == 0`）时 `qualificationRodAllowed` 仍放行。这是既有机制，
   收紧会误伤旧存档/取不到竿型的路径；本次新增的闸门同样受其影响，已知悉。
 
@@ -114,6 +134,9 @@ F12=`[3,4]`，而判定侧既无档位也无钓组过滤：实测 `rig=0`（未�
 - `[事实]` 7603 改前实测：`rig=0/5/21/24/30` 全部计数，即不带钓组也能推进；改后只认发丝名单。
 - `[事实]` 5007 对该 7 条汲钩钓任务的 F9 均为 `{6,7,8,9,10,20,11,35}`；而 2001/2101/2503
   等的 F9 只有 `{6}` 或 `{10}`，故不能用统一放宽 `jigRigTypes` 的做法。
+- `[事实]` 分支 1 的 1201/1202/1203/1401/1503/1601/1602/1603 与分支 2 的
+  2001/2002/2003/2101/2102/2201/2401/2503，其 5007.Idx9 分别是单元素 `{5}` 与 `{6}`；
+  改前判定用的是 `rigTypeLureFamily`（15 种）与 `jigRigTypes`（7 种），面板未列的钓组也计数。
 - `[推断]` 5007.Idx5 在客户端用于「鱼竿」条件显示；服务端过滤偏宽会让玩家用面板未列的
   竿型过关。
 - 3302/3501 存在「文案 vs 5007」冲突：英文文案写 `Spinning Rod`（仅纺车），

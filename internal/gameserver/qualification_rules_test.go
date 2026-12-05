@@ -400,16 +400,22 @@ func TestQualificationBranch2Filters(t *testing.T) {
 		return len(st.Counted), st.CompletedTS
 	}
 
-	// 2001「汲钩钓钓组 3 种鱼」：普通路亚钓组(5) 不计。
+	// 2001「Jig Rig 3 种鱼」：5007.Idx9 只列 SimpleJig(6)，普通路亚(5) 与
+	// Texas(7) 都不在面板条件里，不计。
 	catch(qualificationEvent{Species: "perch", RigType: 5})
 	catch(qualificationEvent{Species: "perch", RigType: 6})
 	catch(qualificationEvent{Species: "roach", RigType: 7})
-	if n, ts := state(2001); n != 2 || ts != 0 {
-		t.Fatalf("两种汲钩族鱼后应为 2/未完成，实得 %d/%g", n, ts)
+	if n, ts := state(2001); n != 1 || ts != 0 {
+		t.Fatalf("只有 SimpleJig 一种鱼时应为 1/未完成，实得 %d/%g", n, ts)
 	}
-	catch(qualificationEvent{Species: "bream", RigType: 11})
+	catch(qualificationEvent{Species: "bream", RigType: 6})
+	catch(qualificationEvent{Species: "pike", RigType: 11})
+	if n, ts := state(2001); n != 2 || ts != 0 {
+		t.Fatalf("维基不计、重复鱼种不计，应为 2/未完成，实得 %d/%g", n, ts)
+	}
+	catch(qualificationEvent{Species: "zander", RigType: 6})
 	if n, ts := state(2001); n != 3 || ts == 0 {
-		t.Fatalf("三种鱼应达标 2001，实得 %d/%g", n, ts)
+		t.Fatalf("三种 SimpleJig 鱼应达标 2001，实得 %d/%g", n, ts)
 	}
 
 	// 2103「分支子线(ThreeWay=10) 稀有河鲈」：链斗式(13) 不计。

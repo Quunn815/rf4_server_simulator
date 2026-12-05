@@ -234,10 +234,13 @@ var hairRigTypes = []int64{16, 24, 25, 26, 27, 28, 29, 30, 32, 34}
 
 // 每增加一条任务，只加一行：绑定事件 + 一个去重键函数。
 // 「奖杯/稀有鱼（星）」按个体档位 >=3（trophy），「rare trophy」按 >=4（蓝冠）；
-// 仅 8603 文案明确说「鱼种」，按物种稀有度 >=1。「鱼形硬饵」按拟饵族 wobbler；
-// 「人造拟饵钓组」按收索拟饵族；「汲钩钓钓组」按铅头钩/软饵族。水域与钓组中文名均取自客户端本地化表。
+// 仅 8603 文案明确说「鱼种」，按物种稀有度 >=1。「鱼形硬饵」按拟饵族 wobbler。
+// 钓组条件一律取 5007.Idx9：文案写「Lure Rig」的是 rig 5、写「Jig Rig」的是 rig 6，
+// 写「one of the Jigging Rigs」的才是整个汲钩族。水域与钓组中文名均取自客户端本地化表。
 var qualificationRules = []qualificationRuleDef{
 	// ---- 分支 1 传统纺车竿（阶段 1-7）----
+	// 「Lure Rig/路亚钓组」任务的 5007.Idx9 是 {5}，判定同样只认 rig_Lure(5)；
+	// 收索拟饵族里的汲钩、抽停等钓组不属于面板列出的条件。
 	// 阶段 1
 	{ID: 1001, Event: qevFishLanded, Counted: qCountSpecies()},
 	{ID: 1002, Event: qevFishLanded, Counted: qCountSingle(qWeightAtLeast(3000))},
@@ -247,37 +250,40 @@ var qualificationRules = []qualificationRuleDef{
 	{ID: 1102, Event: qevFishLanded, Counted: qCountSpecies(qLureFamilyIn("spoon", "spinner"))},
 	{ID: 1103, Event: qevFishLanded, Counted: qCountSpecies(qLureFamilyIn("wobbler"))},
 	// 阶段 3
-	{ID: 1201, Event: qevFishLanded, Counted: qCountSingle(qArtificialLure(), qLocLevelIn("level_010_belaya"), qWeightAtLeast(5000), qSpeciesIn("taimen"))},
-	{ID: 1202, Event: qevFishLanded, Counted: qCountSingle(qArtificialLure(), qWeightAtLeast(7000), qSpeciesIn("sevan_trout"))},
-	{ID: 1203, Event: qevFishLanded, Counted: qCountSingle(qArtificialLure(), qSpeciesIn("gc_smelt"), qGradeAtLeast(3))},
+	{ID: 1201, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeLure), qLocLevelIn("level_010_belaya"), qWeightAtLeast(5000), qSpeciesIn("taimen"))},
+	{ID: 1202, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeLure), qWeightAtLeast(7000), qSpeciesIn("sevan_trout"))},
+	{ID: 1203, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeLure), qSpeciesIn("gc_smelt"), qGradeAtLeast(3))},
 	// 阶段 4
 	{ID: 1301, Event: qevFishLanded, Counted: qCountSingle(qLureFamilyIn("wobbler"), qDepthAtLeast(400), qGradeAtLeast(3))},
 	{ID: 1302, Event: qevFishLanded, Counted: qCountLureFamily(qLureFamilyIn("spoon", "spinner", "wobbler", "topwater"), qGradeAtLeast(3))},
 	{ID: 1303, Event: qevFishLanded, Counted: qCountSingle(qSpeciesIn("a_char"), qGradeAtLeast(3))},
 	// 阶段 5
-	{ID: 1401, Event: qevFishLanded, Counted: qCountSpecies(qArtificialLure())},
+	{ID: 1401, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(rigTypeLure))},
 	{ID: 1402, Event: qevFishLanded, Counted: qCountSingle(qRigIn(22), qLureFamilyIn("jerkbait"), qSpeciesIn("n.pike"), qGradeAtLeast(3))},
 	{ID: 1403, Event: qevFishLanded, Counted: qCountSingle(qFromShore(), qLureFamilyIn("spoon"), qSpeciesIn("asp"), qGradeAtLeast(3))},
 	// 阶段 6
 	{ID: 1501, Event: qevFishLanded, Counted: qCountSingle(qLureFamilyIn("topwater"), qSpeciesIn("lenok_o"), qGradeAtLeast(3))},
 	{ID: 1502, Event: qevFishLanded, Counted: qCountSingle(qSpeciesIn("chartus_kuoriius"), qGradeAtLeast(3))},
-	{ID: 1503, Event: qevFishLanded, Counted: qCountSingle(qArtificialLure(), qSpeciesIn("a_salmon"), qGradeAtLeast(3))},
+	{ID: 1503, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeLure), qSpeciesIn("a_salmon"), qGradeAtLeast(3))},
 	// 阶段 7
-	{ID: 1601, Event: qevFishLanded, Counted: qCountSingle(qFromShore(), qArtificialLure(), qSpeciesIn("nelma", "wfish"), qGradeAtLeast(3))},
-	{ID: 1602, Event: qevFishLanded, Counted: qCountSingle(qArtificialLure(), qSpeciesIn("k_salmon"), qGradeAtLeast(3))},
-	{ID: 1603, Event: qevFishLanded, Counted: qCountSingle(qArtificialLure(), qSpeciesIn("taimen"), qGradeAtLeast(3))},
+	{ID: 1601, Event: qevFishLanded, Counted: qCountSingle(qFromShore(), qRigIn(rigTypeLure), qSpeciesIn("nelma", "wfish"), qGradeAtLeast(3))},
+	{ID: 1602, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeLure), qSpeciesIn("k_salmon"), qGradeAtLeast(3))},
+	{ID: 1603, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeLure), qSpeciesIn("taimen"), qGradeAtLeast(3))},
 
 	// ---- 分支 2 汲钩钓(jigging)（阶段 1-7）----
+	// 文案里的「Jig Rig」就是 rig_SimpleJig(6)：2001/2002/2003/2101/2102/2201/
+	// 2401/2503 的 5007.Idx9 都只有 {6}。写「one of the Jigging Rigs」的任务，
+	// 其 F9 才是完整汲钩族（部分含 Sbirolino 软饵 20），逐条按下表展开。
 	// 阶段 1
-	{ID: 2001, Event: qevFishLanded, Counted: qCountSpecies(qJigRig())},
-	{ID: 2002, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qWeightAtLeast(2000))},
-	{ID: 2003, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("e.pikeperch"))},
+	{ID: 2001, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(rigTypeSimpleJig))},
+	{ID: 2002, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeSimpleJig), qWeightAtLeast(2000))},
+	{ID: 2003, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeSimpleJig), qSpeciesIn("e.pikeperch"))},
 	// 阶段 2
-	{ID: 2101, Event: qevFishLanded, Counted: qCountSpecies(qJigRig())},
-	{ID: 2102, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qWeightAtLeast(5000))},
+	{ID: 2101, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(rigTypeSimpleJig))},
+	{ID: 2102, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeSimpleJig), qWeightAtLeast(5000))},
 	{ID: 2103, Event: qevFishLanded, Counted: qCountSingle(qRigIn(10), qSpeciesIn("perch"), qGradeAtLeast(3))},
 	// 阶段 3
-	{ID: 2201, Event: qevFishLanded, Counted: qCountSpecies(qJigRig())},
+	{ID: 2201, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(rigTypeSimpleJig))},
 	{ID: 2202, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("n.pike"), qWeightAtLeast(7000))},
 	{ID: 2203, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("barsch"), qGradeAtLeast(3))},
 	// 阶段 4
@@ -285,13 +291,13 @@ var qualificationRules = []qualificationRuleDef{
 	{ID: 2302, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("burbot"), qGradeAtLeast(3))},
 	{ID: 2303, Event: qevFishLanded, Counted: qCountSingle(qRigIn(8), qSpeciesIn("e.pikeperch"), qGradeAtLeast(3))},
 	// 阶段 5
-	{ID: 2401, Event: qevFishLanded, Counted: qCountSpecies(qJigRig())},
+	{ID: 2401, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(rigTypeSimpleJig))},
 	{ID: 2402, Event: qevFishLanded, Counted: qCountSingle(qRigIn(9, 7), qSpeciesIn("salvel_l"), qGradeAtLeast(3))},
 	{ID: 2403, Event: qevFishLanded, Counted: qCountSingle(qRigIn(11), qSpeciesIn("palia_kr"), qGradeAtLeast(3))},
 	// 阶段 6
 	{ID: 2501, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(11), qWeightAtLeast(5000))},
 	{ID: 2502, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("a_catfish"), qGradeAtLeast(3))},
-	{ID: 2503, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("w_catfish"), qGradeAtLeast(3))},
+	{ID: 2503, Event: qevFishLanded, Counted: qCountSingle(qRigIn(rigTypeSimpleJig), qSpeciesIn("w_catfish"), qGradeAtLeast(3))},
 	// 阶段 7（2601「除了维基钩组」→ 汲钩族排除 rig_Wacky(11)）
 	{ID: 2601, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(6, 7, 8, 9, 10, 20, 35), qGradeAtLeast(3))},
 	{ID: 2602, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("eel"), qGradeAtLeast(3))},
