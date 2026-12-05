@@ -513,14 +513,22 @@ func TestQualificationBranch3Filters(t *testing.T) {
 		t.Fatalf("岸边超轻 4cm 鱼形硬饵稀有鱼应达标 3301，实得 %d/%g", n, ts)
 	}
 
-	// 3601「超轻型纺车竿 50 种鱼」：超轻枪柄竿(竿型2)不计，超轻纺车竿(1)计入。
-	catch(qualificationEvent{Species: "perch", RodPower: "UL", RodType: 2})
-	if n, ts := state(3601); n != 0 || ts != 0 {
-		t.Fatalf("超轻枪柄竿不应计入超轻纺车竿，实得 %d/%g", n, ts)
+	// 3601「超轻型纺车或枪柄竿 50 种鱼」：5007.Idx5=[1,2]，枪柄竿(2)与纺车竿(1)都计入，
+	// 手竿(3)不计。旧断言「枪柄不计」与 5007 冲突，已按 5007 更正。
+	// 前面的用例可能已推进过 3601，这里用增量断言，不假设起点为 0。
+	// 3601 按鱼种去重，三个用例必须用不同鱼种，否则会被去重掉。
+	start3601, _ := state(3601)
+	catch(qualificationEvent{Species: "tench", RodPower: "UL", RodType: 3})
+	if n, _ := state(3601); n != start3601 {
+		t.Fatalf("超轻手竿不应计入 3601（5007 只给纺车/枪柄），实得 %d -> %d", start3601, n)
 	}
-	catch(qualificationEvent{Species: "perch", RodPower: "UL", RodType: 1})
-	if n, ts := state(3601); n != 1 || ts != 0 {
-		t.Fatalf("超轻纺车竿应计入 3601，实得 %d/%g", n, ts)
+	catch(qualificationEvent{Species: "rudd", RodPower: "UL", RodType: 2})
+	if n, _ := state(3601); n != start3601+1 {
+		t.Fatalf("超轻枪柄竿应计入 3601（5007.Idx5 含竿型 2），实得 %d -> %d", start3601, n)
+	}
+	catch(qualificationEvent{Species: "dace", RodPower: "UL", RodType: 1})
+	if n, _ := state(3601); n != start3601+2 {
+		t.Fatalf("超轻纺车竿应计入 3601，实得 %d -> %d", start3601, n)
 	}
 
 	// 3102「轻型/超轻 小拟饵 拟鲤/梅花鲈/银鲷/白眼欧鳊」：鱼种不符不计。
@@ -868,12 +876,12 @@ func TestQualificationBranches78Filters(t *testing.T) {
 		t.Fatalf("7603 未达标个体不应计数，实得 %d", n)
 	}
 	for _, sp := range []string{"n_carp", "r_carp", "l_carp", "m_carp_red"} {
-		catch(qualificationEvent{Species: sp, Grade: 3})
+		catch(qualificationEvent{Species: sp, Grade: 3, RigType: 24})
 	}
 	if n, ts := state(7603); n != 4 || ts != 0 {
 		t.Fatalf("7603 四种后应未完成，实得 %d/%g", n, ts)
 	}
-	catch(qualificationEvent{Species: "carp_red", Grade: 3})
+	catch(qualificationEvent{Species: "carp_red", Grade: 3, RigType: 24})
 	if n, ts := state(7603); n != 5 || ts == 0 {
 		t.Fatalf("7603 五种奖杯鲤应达标，实得 %d/%g", n, ts)
 	}

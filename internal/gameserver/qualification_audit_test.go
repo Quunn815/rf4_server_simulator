@@ -340,18 +340,23 @@ func TestQualificationCarpAndBreamListsFollowWireRules(t *testing.T) {
 	if n, ts := state(5303); n != 1 || ts == 0 {
 		t.Fatalf("5303 应计入东方欧鳊，实得 %d/%g", n, ts)
 	}
-	// 7603：名单 + 奖杯档。5007 F12=[3,4] 与文案 trophy 都要求奖杯个体。
-	catch(qualificationEvent{Species: "n_carp", Grade: 2})
+	// 7603：名单 + 奖杯档 + 发丝钓组。5007 F9 是发丝名单、F12=[3,4]，文案亦写
+	// trophy 与 any Hair Rig，三者缺一不可。
+	catch(qualificationEvent{Species: "n_carp", Grade: 2, RigType: 24})
 	if n, _ := state(7603); n != 0 {
 		t.Fatalf("7603 未达标个体不应计数，实得 %d", n)
 	}
+	catch(qualificationEvent{Species: "n_carp", Grade: 3, RigType: 0})
+	if n, _ := state(7603); n != 0 {
+		t.Fatalf("7603 未装配发丝钓组不应计数，实得 %d", n)
+	}
 	for _, species := range []string{"n_carp", "r_carp", "l_carp", "m_carp_red"} {
-		catch(qualificationEvent{Species: species, Grade: 3})
+		catch(qualificationEvent{Species: species, Grade: 3, RigType: 24})
 	}
 	if n, _ := state(7603); n != 4 {
 		t.Fatalf("7603 四种奖杯鲤后应为 4，实得 %d", n)
 	}
-	catch(qualificationEvent{Species: "din_l_carp", Grade: 3})
+	catch(qualificationEvent{Species: "din_l_carp", Grade: 3, RigType: 24})
 	if n, ts := state(7603); n != 5 || ts == 0 {
 		t.Fatalf("7603 丁克斯带形鲤应作为第 5 种完成，实得 %d/%g", n, ts)
 	}
@@ -387,27 +392,19 @@ func TestQualificationHairRigTypesFollowWire(t *testing.T) {
 		t.Fatalf("7001 不应计入 31 号浮钓 PopUp，实得 %d -> %d", n, len(after[7001].Counted))
 	}
 
-	// 5007 名单里的每个发丝钓组都必须被「任何发丝钓组」放行。
-	// 7001 按鱼种去重且已封顶、7003 的 1 尾即完成，都不能逐钓组重复计数，
-	// 因此直接校验判定侧的钓组白名单与 5007 完全一致。
-	want := map[int64]bool{16: true, 24: true, 25: true, 26: true, 27: true,
-		28: true, 29: true, 30: true, 32: true, 34: true}
-	got := make(map[int64]bool, len(hairRigTypes))
-	for _, rig := range hairRigTypes {
-		got[rig] = true
+	// 判定侧的钓组白名单必须与 5007.Idx9 完全一致：直接读 wire 表比对，
+	// 不写字面量——否则常量与 5007 漂移时测试仍会通过（名不副实）。
+	want := qualificationRuleWireByID[7001].F9
+	got := make([]int64, len(hairRigTypes))
+	copy(got, hairRigTypes)
+	wantI64 := make([]int64, len(want))
+	for i, r := range want {
+		wantI64[i] = int64(r)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("hairRigTypes 数量=%d，5007 为 %d", len(got), len(want))
-	}
-	for rig := range want {
-		if !got[rig] {
-			t.Fatalf("hairRigTypes 缺少 5007 里的钓组 %d", rig)
-		}
-	}
-	for rig := range got {
-		if !want[rig] {
-			t.Fatalf("hairRigTypes 含有 5007 没有的钓组 %d", rig)
-		}
+	slices.Sort(got)
+	slices.Sort(wantI64)
+	if !slices.Equal(got, wantI64) {
+		t.Fatalf("hairRigTypes 与 5007.Idx9 不一致:\nserver=%v\nwire=%v", got, wantI64)
 	}
 }
 
@@ -443,6 +440,133 @@ func TestQualificationRigListsFollowWire(t *testing.T) {
 	// 维基(11) 按文案显式排除。
 	if ch := land("2601-11", 11, 3); ch[2601].RuleID != 0 {
 		t.Fatal("2601 应排除维基钓组(11)")
+	}
+}
+
+// 竿型闸门必须作用在计数路径上，而不只是查表结果。
+//
+// 5007 对 3302/3501/3601 的 F5 都是 [1,2]（纺车+枪柄）。旧实现里
+// qualificationRodTypesFor 虽已放行竿型 2，但 Counted 里的 qLightSpinning/qULSpinning
+// 硬编码 RodType==1，导致枪柄竿「过了闸门、死在过滤」——面板显示允许、实际白钓。
+// 本用例走 evaluateQualifications 完整判定，竿型 2 必须计数、竿型 3 必须拒绝。
+func TestQualificationLightSpinningAcceptsCastingRod(t *testing.T) {
+	s, db := newDetachTestServer(t)
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	sess := newProbeSess(s)
+	ctx := &Ctx{Sess: sess, Log: logging.Discard()}
+	land := func(guid, species string, rod int64, power string) map[int64]store.QualificationState {
+		t.Helper()
+		return s.evaluateQualifications(ctx, qualificationEvent{
+			Kind: qevFishLanded, CatchGUID: guid, Species: species,
+			RodType: rod, RodPower: power, WeightG: 12000, Grade: 3,
+		})
+	}
+
+	// 3302：轻纺车/枪柄、10kg+、奖杯。
+	if ch := land("3302-rod2", "perch", rodTypeCasting, "L"); ch[3302].RuleID == 0 {
+		t.Fatal("3302 应接受枪柄竿(竿型 2)")
+	}
+	if ch := land("3302-rod3", "perch", rodTypeTelescope, "L"); ch[3302].RuleID != 0 {
+		t.Fatal("3302 不应接受手竿(竿型 3)")
+	}
+
+	// 3501：超轻纺车/枪柄、10 种奖杯鱼。逐种不同，避免按鱼种去重。
+	// 前面的 3302 用例已经用 perch 推进过 3501（L 档同属轻型），这里补齐到 10 种。
+	for i := 0; i < 10; i++ {
+		land("3501-"+strconv.Itoa(i), "sp3501_"+strconv.Itoa(i), rodTypeCasting, "UL")
+	}
+	st, err := db.QualificationStates(t.Context(), sess.Userid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(st[3501].Counted); n < 10 || st[3501].CompletedTS == 0 {
+		t.Fatalf("3501 应接受枪柄竿累计 10 种奖杯鱼，实得 %d/%v", n, st[3501].CompletedTS > 0)
+	}
+
+	// 3601：超轻纺车/枪柄、50 种鱼。
+	for i := 0; i < 50; i++ {
+		land("3601-"+strconv.Itoa(i), "sp3601_"+strconv.Itoa(i), rodTypeCasting, "UL")
+	}
+	st, err = db.QualificationStates(t.Context(), sess.Userid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(st[3601].Counted); n < 50 || st[3601].CompletedTS == 0 {
+		t.Fatalf("3601 应接受枪柄竿累计 50 种鱼，实得 %d/%v", n, st[3601].CompletedTS > 0)
+	}
+}
+
+// 7603 文案与 5007 都要求「any Hair Rig」，判定侧必须过滤钓组。
+// 旧实现只加了档位、没加钓组，导致不带钓组（rig=0）或任意非发丝钓组都能刷满。
+func TestQualification7603RequiresHairRig(t *testing.T) {
+	s, db := newDetachTestServer(t)
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	sess := newProbeSess(s)
+	ctx := &Ctx{Sess: sess, Log: logging.Discard()}
+	// 每条规则按鱼种去重，用不同鱼种逐次验证钓组维度是否放行。
+	species := []string{"n_carp", "r_carp", "l_carp", "m_carp_red", "carp_red", "din_l_carp"}
+	i := 0
+	land := func(rig int64) map[int64]store.QualificationState {
+		t.Helper()
+		sp := species[i%len(species)]
+		i++
+		return s.evaluateQualifications(ctx, qualificationEvent{
+			Kind: qevFishLanded, CatchGUID: "7603-rig" + strconv.FormatInt(rig, 10),
+			Species: sp, Grade: 3, RigType: rig,
+		})
+	}
+	// 非发丝钓组一律不计：0（未装配）、5、21 都不是 Hair Rig。
+	for _, rig := range []int64{0, 5, 21} {
+		if ch := land(rig); ch[7603].RuleID != 0 {
+			t.Fatalf("7603 不应接受非发丝钓组 rig=%d", rig)
+		}
+	}
+	// 发丝钓组 24 放行。
+	if ch := land(24); ch[7603].RuleID == 0 {
+		t.Fatal("7603 应接受发丝钓组 rig=24")
+	}
+}
+
+// 5007 给 2202/2203/2301/2302/2502/2602/3103 的 F9 都含 Sbirolino 软饵(20)，
+// 判定侧必须一并接受；而 F9 只给 {6} 的规则不能被顺带放宽。
+func TestQualificationJigRulesAcceptSbirolino(t *testing.T) {
+	s, db := newDetachTestServer(t)
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	sess := newProbeSess(s)
+	ctx := &Ctx{Sess: sess, Log: logging.Discard()}
+	land := func(guid, species string, rig int64, ev qualificationEvent) map[int64]store.QualificationState {
+		t.Helper()
+		ev.Kind = qevFishLanded
+		ev.CatchGUID = guid
+		ev.Species = species
+		ev.RigType = rig
+		return s.evaluateQualifications(ctx, ev)
+	}
+
+	// 3103：超轻 + 汲钩/软饵钓组 + 奖杯塘鳢。
+	if ch := land("3103-20", "a.sleeper", 20,
+		qualificationEvent{RodPower: "UL", Grade: 3}); ch[3103].RuleID == 0 {
+		t.Fatal("3103 应接受 Sbirolino 软饵(20)")
+	}
+	// 2202：7kg+ 狗鱼。
+	if ch := land("2202-20", "n.pike", 20,
+		qualificationEvent{WeightG: 8000}); ch[2202].RuleID == 0 {
+		t.Fatal("2202 应接受 Sbirolino 软饵(20)")
+	}
+	// 2602：奖杯鳗鱼。
+	if ch := land("2602-20", "eel", 20,
+		qualificationEvent{Grade: 3}); ch[2602].RuleID == 0 {
+		t.Fatal("2602 应接受 Sbirolino 软饵(20)")
+	}
+	// 反向保护：2001 的 5007 F9 只有 {6}，不能被放宽到 20。
+	if ch := land("2001-20", "perch", 20, qualificationEvent{}); ch[2001].RuleID != 0 {
+		t.Fatal("2001 的 5007 F9 只列 SimpleJig(6)，不应接受 Sbirolino(20)")
 	}
 }
 

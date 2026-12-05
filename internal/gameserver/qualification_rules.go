@@ -140,8 +140,9 @@ func qualificationRodTypesFor(ruleID int64) []int64 {
 	// 分支 6：「飞德竿或 Picker 竿」。
 	case 6102, 6201, 6203, 6301, 6302, 6401, 6403, 6503, 6601, 6602, 6603:
 		return []int64{rodTypePicker, rodTypeFeeder}
-	// 分支 5：「博洛尼亚钓具」——文案写 tackle 而非 Rod，但 5007.Idx5 明确限定
-	// 博洛尼亚竿；5002 同理。不补会让竞赛竿也能完成这些任务。
+	// 分支 5：博洛尼亚竿。5001/5002 文案写「Bolognese tackle」（只提钓具），
+	// 5003/5102 写「Bolognese Rod」；5007.Idx5 对这四条都限定竿型 4。
+	// 不补会让竞赛竿也能完成这些任务。
 	case 5001, 5002, 5003, 5102:
 		return []int64{rodTypeBolognese}
 	// 分支 5：「竞赛竿 + 任意钓组」——5502/5603 文案只写 Match Rod and Rig，
@@ -227,7 +228,7 @@ var (
 )
 
 // hairRigTypes 是分支 7「任何发丝钓组」的名单，逐字取自客户端 5007.Idx9。
-// 5007 与旧实现的差别有两处：缺 BottomMethod(16)、多浮钓 PopUp(31)。
+// 与旧实现相比有两处差异：旧实现缺 BottomMethod(16)、多浮钓 PopUp(31)。
 // 这是判定条件——面板「钓组」一栏与实际接受范围必须同源，否则玩家按面板钓的鱼不计数。
 var hairRigTypes = []int64{16, 24, 25, 26, 27, 28, 29, 30, 32, 34}
 
@@ -277,11 +278,11 @@ var qualificationRules = []qualificationRuleDef{
 	{ID: 2103, Event: qevFishLanded, Counted: qCountSingle(qRigIn(10), qSpeciesIn("perch"), qGradeAtLeast(3))},
 	// 阶段 3
 	{ID: 2201, Event: qevFishLanded, Counted: qCountSpecies(qJigRig())},
-	{ID: 2202, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("n.pike"), qWeightAtLeast(7000))},
-	{ID: 2203, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("barsch"), qGradeAtLeast(3))},
+	{ID: 2202, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("n.pike"), qWeightAtLeast(7000))},
+	{ID: 2203, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("barsch"), qGradeAtLeast(3))},
 	// 阶段 4
-	{ID: 2301, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qLocLevelIn("level_004_torfyanoe_ozero"), qSpeciesIn("w_catfish"), qWeightAtLeast(10000))},
-	{ID: 2302, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("burbot"), qGradeAtLeast(3))},
+	{ID: 2301, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qLocLevelIn("level_004_torfyanoe_ozero"), qSpeciesIn("w_catfish"), qWeightAtLeast(10000))},
+	{ID: 2302, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("burbot"), qGradeAtLeast(3))},
 	{ID: 2303, Event: qevFishLanded, Counted: qCountSingle(qRigIn(8), qSpeciesIn("e.pikeperch"), qGradeAtLeast(3))},
 	// 阶段 5
 	{ID: 2401, Event: qevFishLanded, Counted: qCountSpecies(qJigRig())},
@@ -289,11 +290,11 @@ var qualificationRules = []qualificationRuleDef{
 	{ID: 2403, Event: qevFishLanded, Counted: qCountSingle(qRigIn(11), qSpeciesIn("palia_kr"), qGradeAtLeast(3))},
 	// 阶段 6
 	{ID: 2501, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(11), qWeightAtLeast(5000))},
-	{ID: 2502, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("a_catfish"), qGradeAtLeast(3))},
+	{ID: 2502, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("a_catfish"), qGradeAtLeast(3))},
 	{ID: 2503, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("w_catfish"), qGradeAtLeast(3))},
 	// 阶段 7（2601「除了维基钩组」→ 汲钩族排除 rig_Wacky(11)）
 	{ID: 2601, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(6, 7, 8, 9, 10, 20, 35), qGradeAtLeast(3))},
-	{ID: 2602, Event: qevFishLanded, Counted: qCountSingle(qJigRig(), qSpeciesIn("eel"), qGradeAtLeast(3))},
+	{ID: 2602, Event: qevFishLanded, Counted: qCountSingle(qJigOrSbirolino(), qSpeciesIn("eel"), qGradeAtLeast(3))},
 	{ID: 2603, Event: qevFishLanded, Counted: qCountSingle(qRigIn(11), qSpeciesIn(
 		"l_sturgeon", "osetr_balt", "osetr_ship", "p_sturgeon", "r_sturgeon",
 		"st_sturgeon", "sterlet", "syb_sterlet", "zs_sturgeon",
@@ -309,7 +310,7 @@ var qualificationRules = []qualificationRuleDef{
 	// 阶段 2
 	{ID: 3101, Event: qevFishLanded, Counted: qCountSingle(qLight(), qWeightAtLeast(3000))},
 	{ID: 3102, Event: qevFishLanded, Counted: qCountSingle(qLight(), qLureLenAtMost(4), qSpeciesIn("c.roach", "ruffe", "s.bream", "wa_bream"))},
-	{ID: 3103, Event: qevFishLanded, Counted: qCountSingle(qLight(), qJigRig(), qSpeciesIn("a.sleeper"), qGradeAtLeast(3))},
+	{ID: 3103, Event: qevFishLanded, Counted: qCountSingle(qLight(), qJigOrSbirolino(), qSpeciesIn("a.sleeper"), qGradeAtLeast(3))},
 	// 阶段 3
 	{ID: 3201, Event: qevFishLanded, Counted: qCountSingle(qLight(), qWeightAtLeast(5000))},
 	{ID: 3202, Event: qevFishLanded, Counted: qCountSingle(qUltralight(), qSpeciesIn("cha_herring"), qGradeAtLeast(3))},
@@ -463,7 +464,7 @@ var qualificationRules = []qualificationRuleDef{
 	// 阶段 7
 	{ID: 7601, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(hairRigTypes...), qGradeAtLeast(3))},
 	{ID: 7602, Event: qevFishLanded, Counted: qCountSingle(qRigIn(hairRigTypes...), qSpeciesIn("common_carp"), qGradeAtLeast(4))},
-	{ID: 7603, Event: qevFishLanded, Counted: qCountSpecies(qSpeciesIn("n_carp", "r_carp", "l_carp", "m_carp_red", "carp_red", "din_l_carp"), qGradeAtLeast(3))},
+	{ID: 7603, Event: qevFishLanded, Counted: qCountSpecies(qRigIn(hairRigTypes...), qGradeAtLeast(3), qSpeciesIn("n_carp", "r_carp", "l_carp", "m_carp_red", "carp_red", "din_l_carp"))},
 
 	// ---- 分支 8 海洋钓鱼（阶段 1-7）----
 	// 所有任务限定挪威海；仅任务明确指定钓组时再限制钓组类型。
